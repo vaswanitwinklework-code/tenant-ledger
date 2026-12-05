@@ -1,0 +1,40 @@
+# Passwords here are for local development only.
+x-db: &db
+  image: postgres:16-alpine
+  environment:
+    POSTGRES_USER: ledger
+    POSTGRES_PASSWORD: ledger
+    POSTGRES_DB: ledger
+  healthcheck:
+    test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ledger -d ledger"]
+    interval: 1s
+    retries: 30
+
+services:
+  db:
+    <<: *db
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+  api:
+    build: .
+    ports: ["127.0.0.1:8000:8000"]
+    environment:
+      DATABASE_URL: postgresql://ledger:ledger@db:5432/ledger
+    depends_on:
+      db: {condition: service_healthy}
+
+  # Tests get their own throwaway database, so they never touch real data.
+  test-db:
+    <<: *db
+    profiles: ["test"]
+    tmpfs: ["/var/lib/postgresql/data"]
+  test:
+    build: .
+    profiles: ["test"]
+    command: ["pytest", "-q", "-p", "no:cacheprovider"]
+    environment:
+      DATABASE_URL: postgresql://ledger:ledger@test-db:5432/ledger
+    depends_on:
+      test-db: {condition: service_healthy}
+
+volumes:
+  pgdata:
