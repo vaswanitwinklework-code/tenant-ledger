@@ -75,3 +75,10 @@ class TransactionIn(BaseModel):
     def signed_minor(self) -> int:
         minor = to_minor(self.amount, self.currency)
         return minor if self.type in INFLOW_TYPES else -minor
+
+
+class ReversalIn(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    # Required, for compliance. No control characters.
+    reason: str = Field(min_length=3, max_length=200, pattern=r"^[^\x00-\x1f]+$")

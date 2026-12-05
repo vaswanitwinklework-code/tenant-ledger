@@ -11,6 +11,10 @@ class Conflict(Exception):
     pass
 
 
+class NotFound(Exception):
+    pass
+
+
 def audit(conn: Connection, caller: Caller, action: str, transaction_id=None, **details) -> None:
     conn.execute(
         "INSERT INTO audit_log (firm_id, api_key_id, actor, action, transaction_id, details)"
@@ -62,3 +66,31 @@ def record(conn: Connection, caller: Caller, tx: TransactionIn) -> tuple[dict, b
         # Same id, different money: never guess which one is right.
         raise Conflict("external_id already used for a different transaction")
     return existing, False
+
+
+def reverse(conn: Connection, caller: Caller, transaction_id: int, reason: str) -> dict:
+    """Correct a mistake by adding an opposite entry. The original is never touched.
+
+    The reversal keeps the original effective_date, so balances for that date are
+    corrected. recorded_at still shows when the correction was made.
+    """
+    original = conn.execute(
+        "SELECT * FROM transactions WHERE firm_id = %s AND id = %s",
+        (caller.firm_id, transaction_id),
+    ).fetchone()
+    if original is None:
+        # Same answer for "does not exist" and "belongs to another firm".
+        raise NotFound("transaction not found")
+    if original["reverses_id"] is not None:
+        raise Conflict("a reversal cannot be reversed; record a new transaction instead")
+    row = conn.execute(
+        "INSERT INTO transactions (firm_id, client_ref, type, amount_minor, currency,"
+        " effective_date, reverses_id, created_by) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)"
+        " ON CONFLICT (reverses_id) DO NOTHING RETURNING *",
+        (caller.firm_id, original["client_ref"], original["type"], -original["amount_minor"],
+         original["currency"], original["effective_date"], original["id"], caller.key_id),
+    ).fetchone()
+    if row is None:
+        raise Conflict("this transaction has already been reversed")
+    audit(conn, caller, "transaction.reversed", row["id"], reverses_id=original["id"], reason=reason)
+    return row
