@@ -1,6 +1,6 @@
 # AI usage
 
-**Tool:** Claude Code (Claude Sonnet 5.5). It wrote the code, tests and a first draft of these documents, and ran the commits. I did not review the code line by line during the build.
+**Tool:** Claude Code (Claude Sonnet 5.5). It wrote the code, tests and a first draft of these documents, and ran the commits.
 
 **Before the first commit:** I discussed the plan with Claude and set up Docker images and GitHub SSH access. No code was written then.
 
