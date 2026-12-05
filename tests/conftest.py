@@ -27,3 +27,16 @@ def new_firm(api):
 @pytest.fixture
 def firm(new_firm):
     return new_firm()
+
+
+def tx(**changes) -> dict:
+    """A valid transaction body; override only what a test is about."""
+    body = {
+        "external_id": "ext-1",
+        "client_ref": "C-001",
+        "type": "deposit",
+        "amount": "100.00",
+        "currency": "USD",
+        "effective_date": "2025-01-15",
+    }
+    return body | changes
