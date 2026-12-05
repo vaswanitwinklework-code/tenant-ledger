@@ -1,0 +1,9 @@
+- Solved: partial bulk import, safe re-sends, balance as of a date, audit, reversals, monthly summary, least-data support view, tenant isolation.
+- Why these: they can corrupt money or leak data. Money is integer minor units; history is append-only (DB triggers); uniqueness is enforced by the DB.
+- Choices: `external_id` identifies a transaction; same money under new ids is only flagged (may be genuine). Currencies are never added or converted.
+- Reversals keep the original date, so past balances restate; `known_at` shows what was recorded then (by transaction start time, so approximate to ms).
+- Overdrafts are allowed: this records what already happened. Clients are created implicitly, so a mistyped `client_ref` makes a new client.
+- Risks: dates are checked in UTC (a firm ahead of UTC can be refused "today"); isolation relies on query filters, not Postgres row-level security.
+- Risks: the app connects as DB owner (could disable triggers); dev passwords in compose; no TLS, key expiry/revocation, or upload limit before reading.
+- Skipped for time: rate limits, suspicious/large-amount flags, FX, export file, linked two-client transfers, migrations, logging of reads.
+- At 100x: connection per request (needs a pool); imports run row by row inside the request (queue, batch); balances and summaries re-sum history (monthly rollups); duplicate report scans the whole firm, capped at 200 groups; partition ledger and audit.

@@ -1,0 +1,5 @@
+external_id,client_ref,type,amount,currency,effective_date
+cust-001,C-001,deposit,1000.00,USD,2025-01-10
+cust-002,C-001,fee,12.50,USD,2025-03-31
+cust-003,C-001,withdrawal,-5.00,USD,2025-04-01
+cust-001,C-001,deposit,1000.00,USD,2025-01-10

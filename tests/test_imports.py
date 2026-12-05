@@ -1,3 +1,5 @@
+from concurrent.futures import ThreadPoolExecutor
+
 HEADER = "external_id,client_ref,type,amount,currency,effective_date\n"
 GOOD_1 = "a1,C-001,deposit,100.00,USD,2025-01-10\n"
 GOOD_2 = "a2,C-001,fee,1.50,USD,2025-01-11\n"
@@ -40,3 +42,13 @@ def test_unreadable_file_is_refused_whole(api, firm):
 
 def test_reader_cannot_import(api, firm):
     assert send(api, firm["reader"], HEADER + GOOD_1).status_code == 403
+
+
+def test_same_file_sent_simultaneously_is_saved_once(api, firm):
+    text = HEADER + "".join(f"r{i},C-001,deposit,1.00,USD,2025-01-10\n" for i in range(30))
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        results = list(pool.map(lambda _: send(api, firm["writer"], text).json(), range(4)))
+    assert sum(r["created"] for r in results) == 30
+    assert sum(r["duplicate"] for r in results) == 90
+    balance = api.get("/clients/C-001/balance", headers=firm["reader"]).json()
+    assert balance["balances"] == {"USD": "30.00"}
