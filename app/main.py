@@ -1,9 +1,11 @@
+import datetime as dt
 from contextlib import asynccontextmanager
 
 from fastapi import Body, Depends, FastAPI, Path, Query, Request, Response
 from fastapi.responses import JSONResponse
+from pydantic import AwareDatetime
 
-from app import db, imports, ledger
+from app import db, imports, ledger, reports
 from app.auth import Caller, require
 from app.models import CLIENT_REF_PATTERN, ReversalIn, TransactionIn
 
@@ -18,6 +20,8 @@ app = FastAPI(title="Tenant Ledger", lifespan=lifespan)
 
 writer = require("writer")
 reader = require("writer", "reader")  # may see amounts and history
+anyone = require("writer", "reader", "support")
+ClientRef = Path(pattern=CLIENT_REF_PATTERN)
 
 
 @app.exception_handler(ledger.Conflict)
@@ -41,7 +45,7 @@ def health():
 
 
 @app.get("/me")
-def me(caller: Caller = Depends(require("writer", "reader", "support"))):
+def me(caller: Caller = Depends(anyone)):
     return {"actor": caller.actor, "role": caller.role}
 
 
@@ -87,3 +91,48 @@ def audit_trail(
             " ORDER BY a.id LIMIT %(limit)s",
             {"firm": caller.firm_id, "after": after_id, "client": client_ref, "limit": limit},
         ).fetchall()
+
+
+@app.get("/clients/{client_ref}/balance")
+def client_balance(
+    client_ref: str = ClientRef,
+    as_of: dt.date | None = None,
+    known_at: AwareDatetime | None = None,  # must include a timezone
+    caller: Caller = Depends(reader),
+):
+    with db.connect() as conn:
+        balances = reports.balance(conn, caller.firm_id, client_ref, as_of, known_at)
+    return {"client_ref": client_ref, "as_of": as_of, "known_at": known_at, "balances": balances}
+
+
+@app.get("/clients/{client_ref}/summary")
+def client_summary(
+    year: int = Query(ge=1900, le=9999),
+    client_ref: str = ClientRef,
+    caller: Caller = Depends(reader),
+):
+    with db.connect() as conn:
+        return reports.monthly_summary(conn, caller.firm_id, client_ref, year)
+
+
+@app.get("/clients/{client_ref}/transactions")
+def client_history(
+    client_ref: str = ClientRef,
+    after_id: int = Query(0, ge=0, le=2**63 - 1),
+    limit: int = Query(100, ge=1, le=500),
+    caller: Caller = Depends(reader),
+):
+    with db.connect() as conn:
+        return reports.history(conn, caller.firm_id, client_ref, after_id, limit)
+
+
+@app.get("/clients/{client_ref}/lookup")
+def client_lookup(client_ref: str = ClientRef, caller: Caller = Depends(anyone)):
+    with db.connect() as conn:
+        return reports.support_lookup(conn, caller.firm_id, client_ref)
+
+
+@app.get("/possible-duplicates")
+def duplicates(caller: Caller = Depends(reader)):
+    with db.connect() as conn:
+        return reports.possible_duplicates(conn, caller.firm_id)
