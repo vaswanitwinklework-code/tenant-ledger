@@ -9,7 +9,7 @@ from conftest import tx
     {"amount": "-5.00"}, {"amount": "0"}, {"amount": "1.005"}, {"amount": "NaN"},
     {"amount": "1e5"}, {"amount": 10.5}, {"amount": "9" * 20},
     {"currency": "XXX"}, {"currency": "JPY", "amount": "1.50"},
-    {"effective_date": "2999-01-01"}, {"effective_date": 0},
+    {"effective_date": "2999-01-01"}, {"effective_date": 0}, {"effective_date": "0001-01-01"},
     {"client_ref": "Jane Doe"}, {"type": "gift"}, {"client_name": "Jane Doe"},
 ])
 def test_bad_data_is_rejected(api, firm, bad):
@@ -57,3 +57,11 @@ def test_simultaneous_identical_requests_save_one_entry(api, firm):
 @pytest.mark.parametrize("role", ["reader", "support"])
 def test_only_writers_can_record(api, firm, role):
     assert api.post("/transactions", json=tx(), headers=firm[role]).status_code == 403
+
+
+@pytest.mark.parametrize("raw", ["NaN", "1e999", '"\\ud800"'])
+def test_unprintable_input_gets_422_not_a_crash(api, firm, raw):
+    response = api.post("/transactions", content='{"amount": %s}' % raw,
+                        headers=firm["writer"] | {"Content-Type": "application/json"})
+    assert response.status_code == 422
+    assert all(set(e) == {"loc", "msg"} for e in response.json()["detail"])

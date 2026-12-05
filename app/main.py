@@ -2,6 +2,7 @@ import datetime as dt
 from contextlib import asynccontextmanager
 
 from fastapi import Body, Depends, FastAPI, Path, Query, Request, Response
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import AwareDatetime
 
@@ -22,6 +23,17 @@ writer = require("writer")
 reader = require("writer", "reader")  # may see amounts and history
 anyone = require("writer", "reader", "support")
 ClientRef = Path(pattern=CLIENT_REF_PATTERN)
+
+
+@app.exception_handler(RequestValidationError)
+def on_invalid_input(request: Request, error: RequestValidationError):
+    # Say where and why, but never echo the input: it may hold personal data,
+    # and values like NaN cannot be written back as JSON (that caused a 500).
+    def safe(part) -> str:
+        return str(part).encode("utf-8", "replace").decode()
+
+    detail = [{"loc": [safe(p) for p in e["loc"]], "msg": e["msg"]} for e in error.errors()]
+    return JSONResponse({"detail": detail}, status_code=422)
 
 
 @app.exception_handler(ledger.Conflict)

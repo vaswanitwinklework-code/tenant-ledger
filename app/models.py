@@ -61,7 +61,9 @@ class TransactionIn(BaseModel):
 
     @field_validator("effective_date")
     @classmethod
-    def not_in_future(cls, value: dt.date) -> dt.date:
+    def plausible_date(cls, value: dt.date) -> dt.date:
+        if value.year < 1900:
+            raise ValueError("date is implausibly old")
         if value > dt.datetime.now(dt.timezone.utc).date():
             raise ValueError("date is in the future")
         return value
