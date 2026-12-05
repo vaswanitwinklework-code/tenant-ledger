@@ -1,9 +1,9 @@
 from contextlib import asynccontextmanager
 
-from fastapi import Depends, FastAPI, Request, Response
+from fastapi import Body, Depends, FastAPI, Request, Response
 from fastapi.responses import JSONResponse
 
-from app import db, ledger
+from app import db, imports, ledger
 from app.auth import Caller, require
 from app.models import TransactionIn
 
@@ -24,6 +24,11 @@ def on_conflict(request: Request, error: ledger.Conflict):
     return JSONResponse({"detail": str(error)}, status_code=409)
 
 
+@app.exception_handler(imports.BadFile)
+def on_bad_file(request: Request, error: imports.BadFile):
+    return JSONResponse({"detail": str(error)}, status_code=400)
+
+
 @app.get("/health")
 def health():
     return {"status": "ok"}
@@ -41,3 +46,8 @@ def create_transaction(tx: TransactionIn, response: Response, caller: Caller = D
     if not created:
         response.status_code = 200  # a safe retry: nothing new was saved
     return ledger.public(row)
+
+
+@app.post("/imports")
+def import_csv(data: bytes = Body(media_type="text/csv"), caller: Caller = Depends(writer)):
+    return imports.run(caller, data)
